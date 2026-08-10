@@ -1,0 +1,1373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Slide Explanation Tool</title>
+
+<!-- Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+
+<!-- Parsers -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+<style>
+  :root{
+    --ink:#14181F;
+    --stage:#0E1220;
+    --stage-2:#141A2C;
+    --app-bg:#ECEEF2;
+    --panel:#FFFFFF;
+    --text:#1A1F2B;
+    --muted:#767C8A;
+    --line:#E4E6EC;
+    --line-dark:#242C42;
+    --brand:#4C43D6;
+    --brand-ink:#3A32B4;
+    --brand-soft:#EDEBFB;
+    --brand-contrast:#FFFFFF;
+    --highlight:#D6F45E;
+    --highlight-ink:#2A3A00;
+    --danger:#C0392B;
+    --radius:14px;
+    --shadow:0 12px 40px rgba(15,20,40,.10);
+    --shadow-lg:0 24px 70px rgba(15,20,40,.22);
+  }
+
+  [data-theme="dark"]{
+    --app-bg:#0B0E16;
+    --panel:#151A24;
+    --text:#E7E9EF;
+    --muted:#97A0B2;
+    --line:#28303F;
+    --stage:#080B12;
+    --stage-2:#10162A;
+    --shadow:0 12px 40px rgba(0,0,0,.5);
+    --shadow-lg:0 24px 70px rgba(0,0,0,.6);
+  }
+
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;}
+  body{
+    font-family:'Inter',system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+    background:var(--app-bg);
+    color:var(--text);
+    -webkit-font-smoothing:antialiased;
+  }
+  button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit;}
+  button:focus-visible, [tabindex]:focus-visible{outline:3px solid var(--brand);outline-offset:2px;border-radius:8px;}
+
+  .app{
+    display:flex;flex-direction:column;
+    height:100vh;min-height:100vh;
+    max-width:1440px;margin:0 auto;
+    overflow:hidden;
+  }
+
+  /* ---------- Header ---------- */
+  header{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:16px 24px;gap:16px;flex-wrap:wrap;
+  }
+  .brand{display:flex;align-items:baseline;gap:12px;}
+  .brand h1{
+    font-family:'Space Grotesk',sans-serif;font-weight:700;
+    font-size:26px;letter-spacing:-.02em;margin:0;color:var(--text);
+  }
+  .brand .dot{color:var(--brand);}
+  .brand .tag{
+    font-size:12.5px;color:var(--muted);font-weight:500;
+    display:none;
+  }
+  @media(min-width:640px){.brand .tag{display:inline;}}
+
+  .newfile{
+    font-family:'Space Mono',monospace;font-size:12px;font-weight:700;
+    text-transform:uppercase;letter-spacing:.06em;
+    color:var(--muted);padding:8px 12px;border:1px solid var(--line);
+    border-radius:9px;background:var(--panel);
+  }
+  .newfile:hover{color:var(--brand);border-color:var(--brand);}
+  .newfile[hidden]{display:none;}
+
+  .head-right{display:flex;align-items:center;gap:14px;flex-wrap:wrap;}
+  .theming{display:flex;align-items:center;gap:10px;}
+  .tbtn{width:34px;height:34px;border:1px solid var(--line);border-radius:9px;background:var(--panel);
+    font-size:15px;color:var(--text);display:flex;align-items:center;justify-content:center;line-height:1;}
+  .tbtn:hover{border-color:var(--brand);color:var(--brand);}
+  .swatches{display:flex;align-items:center;gap:6px;}
+  .sw{width:20px;height:20px;border-radius:50%;background:var(--sw,var(--brand));border:2px solid transparent;
+    box-shadow:0 0 0 1px var(--line);padding:0;transition:transform .12s;}
+  .sw:hover{transform:scale(1.14);}
+  .sw.active{box-shadow:0 0 0 2px var(--brand);}
+  .sw.custom{overflow:hidden;position:relative;display:inline-flex;cursor:pointer;box-shadow:0 0 0 1px var(--line);
+    background:conic-gradient(from 0deg,#ff5757,#ffd25f,#5fff8a,#5fd2ff,#8a5fff,#ff5fd2,#ff5757);}
+  .sw.custom input{position:absolute;inset:-8px;width:220%;height:220%;opacity:0;cursor:pointer;border:none;padding:0;}
+
+  /* ---------- Upload landing ---------- */
+  .landing{
+    flex:1;display:flex;align-items:center;justify-content:center;padding:24px;
+  }
+  .drop{
+    width:100%;max-width:560px;background:var(--panel);
+    border:1px solid var(--line);border-radius:var(--radius);
+    box-shadow:var(--shadow);padding:44px 36px;text-align:center;
+    position:relative;overflow:hidden;
+  }
+  .drop::before{
+    content:"";position:absolute;left:-10%;top:-40%;width:60%;height:60%;
+    background:radial-gradient(circle,rgba(76,67,214,.10),transparent 70%);
+  }
+  .drop h2{
+    font-family:'Space Grotesk',sans-serif;font-size:24px;letter-spacing:-.02em;
+    margin:0 0 8px;position:relative;
+  }
+  .drop h2 .swipe{
+    background:linear-gradient(transparent 58%, var(--highlight) 58% 92%, transparent 92%);
+    padding:0 3px;color:#14181F;
+  }
+  .drop p{color:var(--muted);margin:0 0 26px;font-size:15px;position:relative;}
+  .dropzone{
+    border:2px dashed var(--line);border-radius:12px;padding:34px 20px;
+    transition:border-color .18s, background .18s;position:relative;
+  }
+  .dropzone.over{border-color:var(--brand);background:var(--brand-soft);}
+  .dropzone .ic{font-size:30px;}
+  .dropzone .hint{color:var(--muted);font-size:13px;margin-top:10px;}
+  .choose{
+    margin-top:18px;display:inline-block;
+    background:var(--brand);color:var(--brand-contrast);font-weight:600;font-size:15px;
+    padding:12px 22px;border-radius:10px;
+  }
+  .choose:hover{background:var(--brand-ink);}
+  .formats{
+    display:flex;gap:8px;justify-content:center;margin-top:22px;flex-wrap:wrap;
+    position:relative;
+  }
+  .chip{
+    font-family:'Space Mono',monospace;font-size:11px;font-weight:700;
+    letter-spacing:.05em;color:var(--muted);
+    border:1px solid var(--line);border-radius:20px;padding:5px 12px;
+  }
+
+  /* ---------- Workspace ---------- */
+  .work{flex:1;display:grid;grid-template-columns:1fr 400px;grid-template-rows:1fr;gap:0;min-height:0;}
+  @media(max-width:960px){.work{grid-template-columns:1fr;}}
+
+  /* Mobile: let the page scroll instead of trapping content in fixed panes */
+  @media(max-width:960px){
+    .app{height:auto;min-height:100vh;overflow:visible;}
+    header{position:sticky;top:0;z-index:5;background:var(--app-bg);}
+    .work{grid-template-columns:1fr;grid-template-rows:auto auto;}
+    .stage{min-height:60vh;}
+    .pane{min-height:auto;}
+    .output,.qz-body{overflow:visible;min-height:auto;}
+    .chat-msgs{overflow:visible;min-height:auto;max-height:none;}
+  }
+
+  /* Stage (left) */
+  .stage{
+    background:var(--stage);
+    background-image:radial-gradient(circle at 50% 0%, var(--stage-2), var(--stage) 65%);
+    display:flex;flex-direction:column;min-height:0;
+    padding:22px;gap:16px;
+  }
+  @media(max-width:960px){.stage{min-height:56vh;}}
+  .slide-frame{
+    flex:1;display:flex;align-items:center;justify-content:center;min-height:0;
+    border-radius:12px;overflow:hidden;position:relative;
+  }
+  .slide-frame img{
+    max-width:100%;max-height:100%;object-fit:contain;
+    border-radius:8px;box-shadow:var(--shadow-lg);background:#fff;
+  }
+  /* text-based slide card (docx / pptx) */
+  .slide-card{
+    background:#fff;color:#1a1f2b;border-radius:10px;box-shadow:var(--shadow-lg);
+    width:min(100%,860px);max-height:100%;overflow:auto;
+    padding:38px 44px;line-height:1.55;
+  }
+  .slide-card img{max-width:100%;height:auto;border-radius:6px;margin:10px 0;box-shadow:none;}
+  .slide-card h1,.slide-card h2,.slide-card h3{font-family:'Space Grotesk',sans-serif;}
+  .slide-card .s-title{
+    font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:22px;
+    letter-spacing:-.01em;margin:0 0 14px;color:var(--ink);
+  }
+  .slide-card p{margin:0 0 12px;}
+  .slide-card ul{margin:0 0 12px;padding-left:22px;}
+
+  .stage-controls{display:flex;align-items:center;justify-content:center;gap:14px;}
+  .nav{
+    display:flex;align-items:center;gap:8px;
+    background:rgba(255,255,255,.08);color:#fff;
+    font-weight:600;font-size:14px;padding:10px 18px;border-radius:10px;
+    transition:background .15s;
+  }
+  .nav:hover:not(:disabled){background:rgba(255,255,255,.16);}
+  .nav:disabled{opacity:.32;cursor:not-allowed;}
+  .nav.primary{background:var(--brand);color:var(--brand-contrast);}
+  .nav.primary:hover:not(:disabled){background:var(--brand-ink);}
+
+  /* Panel (right) */
+  .panel{
+    background:var(--panel);border-left:1px solid var(--line);
+    display:flex;flex-direction:column;min-height:0;overflow-y:auto;
+  }
+  @media(max-width:960px){.panel{border-left:none;border-top:1px solid var(--line);}}
+  .panel-top{padding:20px 22px 16px;border-bottom:1px solid var(--line);}
+
+  .counter{display:flex;align-items:center;gap:12px;margin-bottom:14px;}
+  .counter .num{
+    font-family:'Space Mono',monospace;font-weight:700;font-size:15px;
+    letter-spacing:.02em;
+    background:linear-gradient(transparent 55%, var(--highlight) 55% 94%, transparent 94%);
+    padding:2px 4px;color:var(--ink);
+  }
+  .counter .of{font-family:'Space Mono',monospace;font-size:13px;color:var(--muted);}
+
+  .lang{display:flex;background:var(--app-bg);border-radius:10px;padding:4px;gap:4px;}
+  .lang button{
+    flex:1;font-size:13px;font-weight:600;padding:8px 6px;border-radius:7px;
+    color:var(--muted);transition:.15s;
+  }
+  .lang button.active{background:var(--panel);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.08);}
+
+  .actions{display:flex;gap:8px;padding:12px 22px;flex-wrap:wrap;}
+  .act{
+    flex:1;min-width:96px;display:flex;flex-direction:column;align-items:center;gap:4px;
+    padding:12px 8px;border:1px solid var(--line);border-radius:11px;
+    font-size:13px;font-weight:600;color:var(--text);background:var(--panel);
+    transition:.15s;
+  }
+  .act:hover:not(:disabled){border-color:var(--brand);color:var(--brand);background:var(--brand-soft);}
+  .act:disabled{opacity:.5;cursor:not-allowed;}
+  .act .ai{font-size:18px;line-height:1;}
+  .act.is-brand{background:var(--brand);color:var(--brand-contrast);border-color:var(--brand);}
+  .act.is-brand:hover:not(:disabled){background:var(--brand-ink);color:var(--brand-contrast);}
+
+  /* Output */
+  .output{overflow:visible;padding:8px 22px 20px;min-height:120px;}
+  .placeholder{
+    color:var(--muted);font-size:14.5px;line-height:1.6;text-align:center;
+    padding:40px 12px;
+  }
+  .placeholder .big{font-size:15.5px;color:var(--text);font-weight:600;margin-bottom:6px;
+    font-family:'Space Grotesk',sans-serif;}
+  .out-head{
+    font-family:'Space Mono',monospace;font-size:11px;font-weight:700;
+    text-transform:uppercase;letter-spacing:.08em;color:var(--brand);
+    margin:16px 0 10px;
+  }
+  .out-body{font-size:14.5px;line-height:1.62;color:var(--text);}
+  .out-body h3{font-family:'Space Grotesk',sans-serif;font-size:16px;margin:16px 0 6px;}
+  .out-body p{margin:0 0 11px;}
+  .out-body ul{margin:0 0 12px;padding-left:20px;}
+  .out-body li{margin-bottom:5px;}
+  .out-body strong{color:var(--text);}
+  .out-body code{
+    font-family:'Space Mono',monospace;font-size:.88em;
+    background:var(--app-bg);padding:1px 5px;border-radius:4px;
+  }
+  .followups{margin-top:18px;padding-top:16px;border-top:1px solid var(--line);}
+  .follow-label{font-family:'Space Mono',monospace;font-size:11px;font-weight:700;
+    text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:10px;}
+  .follow-thread{display:flex;flex-direction:column;gap:14px;margin-bottom:12px;}
+  .follow-thread:empty{margin-bottom:0;}
+  .follow-item{border-left:2px solid var(--brand);padding-left:12px;}
+  .follow-q{font-weight:600;font-size:14px;color:var(--text);margin-bottom:6px;}
+  .follow-a{font-size:14px;line-height:1.6;}
+  .follow-a.pending{padding:4px 0;}
+  .follow-ask{display:flex;gap:8px;}
+  .follow-ask input{flex:1;border:1px solid var(--line);border-radius:9px;padding:9px 11px;
+    font-family:inherit;font-size:14px;color:var(--text);background:var(--panel);}
+  .follow-ask input:focus{outline:none;border-color:var(--brand);}
+  .follow-ask button{background:var(--brand);color:var(--brand-contrast);border-radius:9px;
+    padding:9px 16px;font-weight:600;font-size:14px;flex-shrink:0;}
+  .follow-ask button:hover:not(:disabled){background:var(--brand-ink);}
+  .follow-ask button:disabled{opacity:.5;cursor:not-allowed;}
+
+  .err{color:var(--danger);font-size:14px;background:#FCEEEC;border:1px solid #F3CFC9;
+    border-radius:10px;padding:12px 14px;}
+
+  /* Spinners */
+  .spin{
+    width:18px;height:18px;border:2.5px solid rgba(76,67,214,.25);
+    border-top-color:var(--brand);border-radius:50%;
+    animation:sp .7s linear infinite;display:inline-block;vertical-align:middle;
+  }
+  .stage-spin{width:34px;height:34px;border-width:3.5px;border-color:rgba(255,255,255,.2);border-top-color:#fff;}
+  @keyframes sp{to{transform:rotate(360deg);}}
+  .loading-row{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:14px;padding:18px 0;}
+  .stage-loading{display:flex;flex-direction:column;align-items:center;gap:14px;color:rgba(255,255,255,.7);font-size:14px;}
+
+  @media(prefers-reduced-motion:reduce){.spin,.stage-spin{animation:none;}}
+
+  .hidden{display:none !important;}
+
+  /* ---------- Tabs & panes ---------- */
+  .tabs{display:flex;gap:2px;padding:0 22px;border-bottom:1px solid var(--line);flex-shrink:0;}
+  .tab{
+    font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:14px;
+    color:var(--muted);padding:12px 14px;border-bottom:2px solid transparent;margin-bottom:-1px;
+  }
+  .tab.active{color:var(--text);border-bottom-color:var(--brand);}
+  .pane{display:flex;flex-direction:column;}
+
+  /* Depth toggle */
+  .depth{display:flex;gap:6px;padding:14px 22px 4px;align-items:center;flex-wrap:wrap;flex-shrink:0;}
+  .depth .dl{font-family:'Space Mono',monospace;font-size:10.5px;font-weight:700;
+    letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-right:2px;}
+  .depth button{
+    font-size:12.5px;font-weight:600;color:var(--muted);
+    border:1px solid var(--line);border-radius:20px;padding:5px 12px;background:var(--panel);
+  }
+  .depth button.active{background:var(--ink);color:#fff;border-color:var(--ink);}
+
+  /* Sub-action (cheatsheet) */
+  .subactions{padding:0 22px 8px;flex-shrink:0;}
+  .cheat{
+    width:100%;display:flex;align-items:center;justify-content:center;gap:8px;
+    border:1px dashed var(--line);border-radius:10px;padding:10px;
+    font-size:13px;font-weight:600;color:var(--muted);background:var(--panel);
+  }
+  .cheat:hover:not(:disabled){border-color:var(--brand);color:var(--brand);border-style:solid;}
+  .cheat:disabled{opacity:.55;cursor:not-allowed;}
+
+  /* Listen active */
+  .act.listening{background:var(--highlight);color:var(--highlight-ink);border-color:var(--highlight);}
+
+  /* Chat */
+  .chat-msgs{overflow:visible;padding:16px 22px;display:flex;flex-direction:column;gap:12px;min-height:200px;}
+  .msg{max-width:88%;font-size:14px;line-height:1.55;padding:10px 13px;border-radius:12px;}
+  .msg.user{align-self:flex-end;background:var(--brand);color:var(--brand-contrast);border-bottom-right-radius:4px;white-space:pre-wrap;}
+  .msg.bot{align-self:flex-start;background:var(--app-bg);color:var(--text);border-bottom-left-radius:4px;}
+  .msg.bot .out-body p:last-child{margin-bottom:0;}
+  .msg.bot .out-body p:first-child{margin-top:0;}
+  .chat-empty{color:var(--muted);font-size:14px;text-align:center;padding:26px 10px;line-height:1.6;}
+  .chat-input{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line);align-items:flex-end;flex-shrink:0;}
+  .chat-input textarea{
+    flex:1;resize:none;border:1px solid var(--line);border-radius:10px;padding:10px 12px;
+    font-family:inherit;font-size:14px;line-height:1.4;max-height:120px;color:var(--text);background:var(--panel);
+  }
+  .chat-input textarea:focus{outline:none;border-color:var(--brand);}
+  .send{
+    background:var(--brand);color:var(--brand-contrast);border-radius:10px;padding:10px 16px;font-weight:600;font-size:14px;flex-shrink:0;
+  }
+  .send:hover:not(:disabled){background:var(--brand-ink);}
+  .send:disabled{opacity:.5;cursor:not-allowed;}
+
+  /* Quiz */
+  .qz-top{display:flex;gap:8px;padding:16px 22px 8px;flex-shrink:0;}
+  .qz-top .act{flex:1;}
+  .qz-body{overflow:visible;padding:6px 22px 24px;min-height:120px;}
+  .q-card{border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px;}
+  .q-card .qq{font-weight:600;font-size:14.5px;margin-bottom:12px;line-height:1.5;}
+  .q-opt{
+    display:block;width:100%;text-align:left;border:1px solid var(--line);border-radius:9px;
+    padding:10px 12px;margin-bottom:8px;font-size:14px;background:var(--panel);transition:.12s;
+  }
+  .q-opt:hover:not(:disabled){border-color:var(--brand);}
+  .q-opt.correct{background:#EAF7EE;border-color:#57B368;color:#1E6B33;font-weight:600;}
+  .q-opt.wrong{background:#FCEEEC;border-color:#E0A79F;color:#9A2E22;}
+  .q-opt:disabled{cursor:default;}
+  .q-exp{font-size:13px;color:var(--muted);margin-top:6px;line-height:1.5;}
+  .q-exp strong{color:var(--text);}
+  .qz-score{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:18px;text-align:center;
+    padding:14px;background:var(--brand-soft);border-radius:12px;margin-bottom:14px;color:var(--text);}
+
+  /* Flashcards */
+  .flash{perspective:1000px;margin:6px 0 14px;}
+  .flash-card{position:relative;min-height:160px;border-radius:14px;cursor:pointer;
+    transition:transform .5s;transform-style:preserve-3d;}
+  .flash-card.flip{transform:rotateY(180deg);}
+  .flash-face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;
+    border-radius:14px;display:flex;align-items:center;justify-content:center;text-align:center;
+    padding:22px;font-size:15px;line-height:1.5;}
+  .flash-front{background:var(--ink);color:#fff;font-weight:600;}
+  .flash-back{background:#fff;border:1px solid var(--line);color:var(--text);transform:rotateY(180deg);}
+  .flash-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;}
+  .flash-nav .fbtn{border:1px solid var(--line);border-radius:9px;padding:8px 14px;font-size:13px;font-weight:600;color:var(--text);background:var(--panel);}
+  .flash-nav .fbtn:disabled{opacity:.4;cursor:not-allowed;}
+  .flash-count{font-family:'Space Mono',monospace;font-size:12px;color:var(--muted);}
+  .flash-hint{text-align:center;font-size:12px;color:var(--muted);margin-top:8px;}
+  @media(prefers-reduced-motion:reduce){.flash-card{transition:none;}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <h1>Slide Explanation Tool<span class="dot">.</span></h1>
+      <span class="tag">slide-by-slide study companion</span>
+    </div>
+    <div class="head-right">
+      <div class="theming">
+        <button class="tbtn" id="themeToggle" title="Toggle dark mode" aria-label="Toggle dark mode" aria-pressed="false">☾</button>
+        <div class="swatches" id="swatches" role="group" aria-label="Accent colour">
+          <button class="sw" data-c="#4C43D6" style="--sw:#4C43D6" title="Indigo" aria-label="Indigo"></button>
+          <button class="sw" data-c="#0E9E96" style="--sw:#0E9E96" title="Teal" aria-label="Teal"></button>
+          <button class="sw" data-c="#7C3AED" style="--sw:#7C3AED" title="Violet" aria-label="Violet"></button>
+          <button class="sw" data-c="#E0518A" style="--sw:#E0518A" title="Rose" aria-label="Rose"></button>
+          <button class="sw" data-c="#E08A1E" style="--sw:#E08A1E" title="Amber" aria-label="Amber"></button>
+          <button class="sw" data-c="#2FA34B" style="--sw:#2FA34B" title="Green" aria-label="Green"></button>
+          <label class="sw custom" title="Custom colour"><input type="color" id="customColor" value="#4C43D6" aria-label="Custom accent colour"></label>
+        </div>
+      </div>
+      <button class="newfile" id="newFileBtn" hidden>New file</button>
+    </div>
+  </header>
+
+  <!-- Landing / upload -->
+  <div class="landing" id="landing">
+    <div class="drop">
+      <h2>Understand every slide, <span class="swipe">one at a time</span></h2>
+      <p>Upload your course slides and I’ll walk you through each one — explain it, summarise it, or find a video.</p>
+      <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Upload slides">
+        <div class="ic">📑</div>
+        <div class="choose">Choose file</div>
+        <div class="hint">or drag &amp; drop here</div>
+      </div>
+      <div class="formats">
+        <span class="chip">PDF</span>
+        <span class="chip">WORD .docx</span>
+        <span class="chip">POWERPOINT .pptx</span>
+      </div>
+      <input type="file" id="fileInput" class="hidden" accept=".pdf,.docx,.pptx" />
+    </div>
+  </div>
+
+  <!-- Workspace -->
+  <div class="work hidden" id="work">
+    <div class="stage">
+      <div class="slide-frame" id="slideFrame"></div>
+      <div class="stage-controls">
+        <button class="nav" id="prevBtn">◀ Prev</button>
+        <button class="nav primary" id="nextBtn">Next ▶</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-top">
+        <div class="counter">
+          <span class="num" id="counterNum">01</span>
+          <span class="of" id="counterOf">/ 01</span>
+        </div>
+        <div class="lang" role="group" aria-label="Explanation language">
+          <button id="langEn" class="active">English</button>
+          <button id="langUr">Roman Urdu</button>
+        </div>
+      </div>
+
+      <div class="tabs" role="tablist">
+        <button class="tab active" id="tabLearn">Learn</button>
+        <button class="tab" id="tabChat">Chat</button>
+        <button class="tab" id="tabQuiz">Quiz</button>
+      </div>
+
+      <!-- LEARN -->
+      <div class="pane" id="paneLearn">
+        <div class="depth" role="group" aria-label="Explanation depth">
+          <span class="dl">Depth</span>
+          <button id="dBrief" class="active">Brief</button>
+          <button id="dDeep">Deep dive</button>
+          <button id="dEli5">ELI5</button>
+        </div>
+        <div class="actions">
+          <button class="act is-brand" id="explainBtn"><span class="ai">✦</span><span>Explain</span></button>
+          <button class="act" id="summBtn"><span class="ai">≡</span><span>Summarise</span></button>
+          <button class="act" id="listenBtn"><span class="ai">♪</span><span>Listen</span></button>
+          <button class="act" id="ytBtn"><span class="ai">▶</span><span>YouTube</span></button>
+        </div>
+        <div class="subactions">
+          <button class="cheat" id="cheatBtn"><span>⬇</span><span>Export deck as Markdown cheatsheet</span></button>
+        </div>
+        <div class="output" id="output">
+          <div class="placeholder">
+            <div class="big">Ready when you are.</div>
+            Tap <strong>Explain</strong> to break this slide down,
+            <strong>Summarise</strong> for the key points,
+            <strong>Listen</strong> to hear it, or <strong>YouTube</strong> to watch it explained.
+          </div>
+        </div>
+      </div>
+
+      <!-- CHAT -->
+      <div class="pane hidden" id="paneChat">
+        <div class="chat-msgs" id="chatMsgs">
+          <div class="chat-empty">Ask anything about your deck — answers stay grounded in the slides you uploaded.<br><br>e.g. “Why does step 3 come before step 2 here?” or “How does slide 4 relate to slide 22?”</div>
+        </div>
+        <div class="chat-input">
+          <textarea id="chatInput" rows="1" placeholder="Ask about this slide or deck…"></textarea>
+          <button class="send" id="chatSend">Send</button>
+        </div>
+      </div>
+
+      <!-- QUIZ -->
+      <div class="pane hidden" id="paneQuiz">
+        <div class="qz-top">
+          <button class="act is-brand" id="quizBtn"><span class="ai">?</span><span>Quiz this slide</span></button>
+          <button class="act" id="flashBtn"><span class="ai">▢</span><span>Flashcards</span></button>
+        </div>
+        <div class="qz-body" id="quizBody">
+          <div class="placeholder" style="padding:30px 12px">Generate a 5-question quiz or a flashcard set from the current slide. Progress is kept for this session only.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ============ Config ============ */
+if (window.pdfjsLib) {
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+}
+const API_URL = "https://api.anthropic.com/v1/messages";
+const MODEL = "claude-sonnet-4-6";
+
+/* ============ State ============ */
+const state = {
+  slides: [],        // [{ kind:'image'|'html', image, html, text, title }]
+  index: 0,
+  lang: "en",        // 'en' | 'ur'
+  depth: "brief",    // 'brief' | 'deep' | 'eli5'
+  theme: "light",    // 'light' | 'dark'
+  accent: "#4C43D6",
+  cache: {},         // key -> rendered html
+  raw: {},           // key -> raw answer text (for follow-ups)
+  followContext: "",
+  followThread: [],
+  chat: [],          // [{role, content}]
+};
+
+/* ============ Element refs ============ */
+const $ = (id) => document.getElementById(id);
+const landing = $("landing"), work = $("work");
+const fileInput = $("fileInput"), dropzone = $("dropzone");
+const DROPZONE_HTML = dropzone.innerHTML;
+const slideFrame = $("slideFrame"), output = $("output");
+const counterNum = $("counterNum"), counterOf = $("counterOf");
+const prevBtn = $("prevBtn"), nextBtn = $("nextBtn");
+const explainBtn = $("explainBtn"), summBtn = $("summBtn"), ytBtn = $("ytBtn");
+const langEn = $("langEn"), langUr = $("langUr");
+const newFileBtn = $("newFileBtn");
+
+/* ============ File intake ============ */
+dropzone.addEventListener("click", () => fileInput.click());
+dropzone.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInput.click(); }
+});
+fileInput.addEventListener("change", (e) => {
+  if (e.target.files && e.target.files[0]) handleFile(e.target.files[0]);
+});
+["dragenter","dragover"].forEach((ev) =>
+  dropzone.addEventListener(ev, (e) => { e.preventDefault(); dropzone.classList.add("over"); }));
+["dragleave","drop"].forEach((ev) =>
+  dropzone.addEventListener(ev, (e) => { e.preventDefault(); dropzone.classList.remove("over"); }));
+dropzone.addEventListener("drop", (e) => {
+  const f = e.dataTransfer.files && e.dataTransfer.files[0];
+  if (f) handleFile(f);
+});
+newFileBtn.addEventListener("click", resetApp);
+
+function resetApp() {
+  stopSpeak();
+  state.slides = []; state.index = 0; state.cache = {}; state.chat = [];
+  work.classList.add("hidden");
+  landing.classList.remove("hidden");
+  dropzone.innerHTML = DROPZONE_HTML;
+  newFileBtn.hidden = true;
+  fileInput.value = "";
+}
+
+async function handleFile(file) {
+  const name = (file.name || "").toLowerCase();
+  showLandingLoading(file.name);
+  try {
+    let slides;
+    if (name.endsWith(".pdf"))       slides = await parsePDF(file);
+    else if (name.endsWith(".docx")) slides = await parseDOCX(file);
+    else if (name.endsWith(".pptx")) slides = await parsePPTX(file);
+    else throw new Error("Unsupported file. Please upload a PDF, .docx, or .pptx.");
+
+    if (!slides || !slides.length) throw new Error("Couldn’t find any slides in that file.");
+    state.slides = slides; state.index = 0; state.cache = {}; state.chat = [];
+    landing.classList.add("hidden");
+    work.classList.remove("hidden");
+    newFileBtn.hidden = false;
+    renderChat();
+    setTab("learn");
+    renderSlide();
+  } catch (err) {
+    showLandingError(err.message || "Something went wrong reading that file.");
+  }
+}
+
+function showLandingLoading(fname) {
+  dropzone.innerHTML =
+    '<div class="stage-loading" style="color:var(--muted)"><span class="spin"></span>' +
+    '<div style="margin-top:6px">Reading “' + escapeHtml(fname || "file") + '”…</div></div>';
+}
+function showLandingError(msg) {
+  dropzone.innerHTML =
+    '<div class="ic">⚠️</div>' +
+    '<div class="err" style="margin-top:12px;text-align:left">' + escapeHtml(msg) + '</div>' +
+    '<div class="choose" style="margin-top:16px" id="retryChoose">Try another file</div>' +
+    '<div class="hint">or drag &amp; drop here</div>';
+  const rc = document.getElementById("retryChoose");
+  if (rc) rc.addEventListener("click", () => fileInput.click());
+}
+
+/* ============ Parsers ============ */
+async function parsePDF(file) {
+  const buf = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+  const slides = [];
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const base = page.getViewport({ scale: 1 });
+    const scale = Math.min(2.2, 1600 / base.width);
+    const viewport = page.getViewport({ scale });
+    const canvas = document.createElement("canvas");
+    canvas.width = viewport.width; canvas.height = viewport.height;
+    const ctx = canvas.getContext("2d");
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    const image = canvas.toDataURL("image/jpeg", 0.82);
+    const tc = await page.getTextContent();
+    const text = tc.items.map((it) => it.str).join(" ").replace(/\s+/g, " ").trim();
+    slides.push({ kind: "image", image, text: text, title: "Slide " + i });
+  }
+  return slides;
+}
+
+async function parseDOCX(file) {
+  const buf = await file.arrayBuffer();
+  const result = await mammoth.convertToHtml({ arrayBuffer: buf });
+  const container = document.createElement("div");
+  container.innerHTML = result.value || "";
+  const blocks = Array.from(container.children);
+  if (!blocks.length) return [];
+
+  // Split into "slides" at each top-level heading; else chunk every 4 blocks.
+  const hasHeadings = blocks.some((b) => /^H[1-3]$/.test(b.tagName));
+  const groups = [];
+  if (hasHeadings) {
+    let cur = null;
+    blocks.forEach((b) => {
+      if (/^H[1-3]$/.test(b.tagName)) { cur = [b]; groups.push(cur); }
+      else if (cur) cur.push(b);
+      else { cur = [b]; groups.push(cur); }
+    });
+  } else {
+    for (let i = 0; i < blocks.length; i += 4) groups.push(blocks.slice(i, i + 4));
+  }
+  return groups.map((g) => {
+    const wrap = document.createElement("div");
+    g.forEach((el) => wrap.appendChild(el.cloneNode(true)));
+    const first = g[0];
+    const title = /^H[1-3]$/.test(first.tagName) ? first.textContent.trim() : "";
+    return { kind: "html", html: wrap.innerHTML, text: wrap.textContent.replace(/\s+/g," ").trim(), title };
+  });
+}
+
+async function parsePPTX(file) {
+  const buf = await file.arrayBuffer();
+  const zip = await JSZip.loadAsync(buf);
+  const parser = new DOMParser();
+
+  // Determine ordered slide paths
+  let slidePaths = [];
+  try {
+    const relsXml = await zip.file("ppt/_rels/presentation.xml.rels").async("string");
+    const presXml = await zip.file("ppt/presentation.xml").async("string");
+    const relsDoc = parser.parseFromString(relsXml, "application/xml");
+    const relMap = {};
+    Array.from(relsDoc.getElementsByTagName("Relationship")).forEach((r) => {
+      relMap[r.getAttribute("Id")] = r.getAttribute("Target");
+    });
+    const presDoc = parser.parseFromString(presXml, "application/xml");
+    const sldIds = presDoc.getElementsByTagName("p:sldId");
+    Array.from(sldIds).forEach((s) => {
+      const rid = s.getAttribute("r:id");
+      let t = relMap[rid];
+      if (!t) return;
+      t = t.replace(/^\.\.\//, "");            // "../slides/x" -> "slides/x"
+      if (!t.startsWith("ppt/")) t = "ppt/" + t;
+      slidePaths.push(t);
+    });
+  } catch (e) { /* fall through */ }
+
+  if (!slidePaths.length) {
+    slidePaths = Object.keys(zip.files)
+      .filter((p) => /^ppt\/slides\/slide\d+\.xml$/.test(p))
+      .sort((a, b) => (+a.match(/(\d+)/)[1]) - (+b.match(/(\d+)/)[1]));
+  }
+  if (!slidePaths.length) throw new Error("No slides found in that PowerPoint file.");
+
+  const mime = (ext) => ({ png:"image/png", jpg:"image/jpeg", jpeg:"image/jpeg",
+    gif:"image/gif", bmp:"image/bmp", svg:"image/svg+xml", webp:"image/webp" }[ext] || "image/png");
+
+  const slides = [];
+  for (let idx = 0; idx < slidePaths.length; idx++) {
+    const path = slidePaths[idx];
+    const xml = await zip.file(path).async("string");
+    const doc = parser.parseFromString(xml, "application/xml");
+
+    // Text, paragraph by paragraph
+    const paras = Array.from(doc.getElementsByTagName("a:p"));
+    const lines = paras.map((p) =>
+      Array.from(p.getElementsByTagName("a:t")).map((t) => t.textContent).join("")
+    ).filter((l) => l.trim().length);
+    const text = lines.join("\n");
+    const title = lines[0] || "Slide " + (idx + 1);
+
+    // Images referenced by this slide
+    const imgs = [];
+    try {
+      const relName = path.replace(/slides\/([^/]+)$/, "slides/_rels/$1.rels");
+      const relFile = zip.file(relName);
+      if (relFile) {
+        const relXml = await relFile.async("string");
+        const rDoc = parser.parseFromString(relXml, "application/xml");
+        const rels = Array.from(rDoc.getElementsByTagName("Relationship"))
+          .filter((r) => (r.getAttribute("Target") || "").indexOf("media/") !== -1);
+        for (const r of rels) {
+          let target = r.getAttribute("Target").replace(/^\.\.\//, "");
+          const mediaPath = target.startsWith("ppt/") ? target : "ppt/" + target;
+          const mf = zip.file(mediaPath);
+          if (mf) {
+            const b64 = await mf.async("base64");
+            const ext = mediaPath.split(".").pop().toLowerCase();
+            imgs.push("data:" + mime(ext) + ";base64," + b64);
+          }
+        }
+      }
+    } catch (e) { /* ignore image errors */ }
+
+    // Build display HTML
+    let html = "";
+    if (title) html += '<div class="s-title">' + escapeHtml(title) + "</div>";
+    imgs.forEach((src) => { html += '<img src="' + src + '" alt="slide image" />'; });
+    const body = lines.slice(title ? 1 : 0);
+    if (body.length) html += "<ul>" + body.map((l) => "<li>" + escapeHtml(l) + "</li>").join("") + "</ul>";
+    if (!html) html = '<div class="s-title">Slide ' + (idx + 1) + "</div><p style='color:#767c8a'>(No text on this slide.)</p>";
+
+    slides.push({ kind: "html", html, text: text || title, title });
+  }
+  return slides;
+}
+
+/* ============ Rendering ============ */
+function renderSlide() {
+  const s = state.slides[state.index];
+  if (!s) return;
+
+  if (s.kind === "image") {
+    slideFrame.innerHTML = "";
+    const img = document.createElement("img");
+    img.src = s.image; img.alt = s.title || "Slide " + (state.index + 1);
+    slideFrame.appendChild(img);
+  } else {
+    slideFrame.innerHTML = '<div class="slide-card">' + s.html + "</div>";
+  }
+
+  const total = state.slides.length;
+  counterNum.textContent = String(state.index + 1).padStart(2, "0");
+  counterOf.textContent = "/ " + String(total).padStart(2, "0");
+  prevBtn.disabled = state.index === 0;
+  nextBtn.disabled = state.index === total - 1;
+
+  renderOutputForCurrent();
+  onSlideChanged();
+}
+
+function renderOutputForCurrent() {
+  // Show cached explanation/summary for this slide+lang if present; else placeholder.
+  const ek = "explain:" + state.index + ":" + state.lang + ":" + state.depth;
+  const sk = "summary:" + state.index + ":" + state.lang;
+  if (state.cache[ek]) { showAnswer("Explanation", state.cache[ek], state.raw[ek]); return; }
+  if (state.cache[sk]) { showAnswer("Summary", state.cache[sk], state.raw[sk]); return; }
+  output.innerHTML =
+    '<div class="placeholder"><div class="big">Ready when you are.</div>' +
+    "Tap <strong>Explain</strong> to break this slide down, " +
+    "<strong>Summarise</strong> for the key points, or " +
+    "<strong>YouTube</strong> to watch it explained.</div>";
+}
+
+function showOutput(head, bodyHtml) {
+  output.innerHTML =
+    '<div class="out-head">' + head + "</div>" +
+    '<div class="out-body">' + bodyHtml + "</div>";
+  output.scrollTop = 0;
+}
+
+/* Answer + follow-up thread (ask about the explanation itself) */
+function showAnswer(head, bodyHtml, raw){
+  state.followContext = raw || "";
+  state.followThread = [];
+  output.innerHTML =
+    '<div class="out-head">' + head + "</div>" +
+    '<div class="out-body">' + bodyHtml + "</div>" +
+    '<div class="followups">' +
+      '<div class="follow-label">Ask about this answer</div>' +
+      '<div class="follow-thread" id="followThread"></div>' +
+      '<div class="follow-ask">' +
+        '<input type="text" id="followInput" autocomplete="off" placeholder="e.g. why does it need a clock edge?" />' +
+        '<button id="followSend">Ask</button>' +
+      '</div>' +
+    '</div>';
+  output.scrollTop = 0;
+  const inp=document.getElementById("followInput");
+  const btn=document.getElementById("followSend");
+  if(btn) btn.addEventListener("click", submitFollow);
+  if(inp) inp.addEventListener("keydown", e=>{ if(e.key==="Enter"){ e.preventDefault(); submitFollow(); } });
+}
+function renderFollowThread(){
+  const t=document.getElementById("followThread"); if(!t) return;
+  t.innerHTML = state.followThread.map(item=>{
+    const ans = item.a==null
+      ? '<div class="follow-a pending"><span class="spin"></span></div>'
+      : '<div class="follow-a"><div class="out-body">'+mdLite(item.a)+'</div></div>';
+    return '<div class="follow-item"><div class="follow-q">'+escapeHtml(item.q)+'</div>'+ans+'</div>';
+  }).join("");
+}
+async function askFollow(q){
+  const s=state.slides[state.index];
+  const system=
+    "You are a CS tutor. The student is studying a lecture slide and was just given the explanation below. "+
+    "Answer their follow-up question, grounded in the slide content and that explanation. "+
+    "If the answer isn't in the slide or explanation, say so briefly rather than inventing. Be concise and clear. "+langInstruction()+
+    "\n\nSlide "+(state.index+1)+" content:\n"+(s.text||"(image-only slide)")+
+    "\n\nThe explanation the student is asking about:\n"+(state.followContext||"(none)");
+  const messages=[];
+  state.followThread.forEach(t=>{ if(t.a!=null){ messages.push({role:"user",content:t.q}); messages.push({role:"assistant",content:t.a}); } });
+  messages.push({role:"user",content:q});
+  const res=await fetch(API_URL,{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({model:MODEL,max_tokens:1000,system,messages})});
+  if(!res.ok) throw new Error("Couldn't answer that right now (error "+res.status+").");
+  const data=await res.json();
+  const text=(data.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("\n").trim();
+  if(!text) throw new Error("Empty response — try rephrasing.");
+  return text;
+}
+async function submitFollow(){
+  const inp=document.getElementById("followInput");
+  const btn=document.getElementById("followSend");
+  if(!inp || btn.disabled) return;
+  const q=inp.value.trim(); if(!q) return;
+  inp.value=""; btn.disabled=true; inp.disabled=true;
+  state.followThread.push({q, a:null});
+  renderFollowThread();
+  const panel=output.closest(".panel"); if(panel) panel.scrollTop=panel.scrollHeight;
+  try{
+    const a=await askFollow(q);
+    state.followThread[state.followThread.length-1].a=a;
+  }catch(err){
+    state.followThread[state.followThread.length-1].a="\u26a0\ufe0f "+(err.message||"Couldn't answer that.");
+  }finally{
+    renderFollowThread();
+    btn.disabled=false; inp.disabled=false;
+    if(panel) panel.scrollTop=panel.scrollHeight;
+    inp.focus();
+  }
+}
+function showOutputLoading(label) {
+  output.innerHTML = '<div class="loading-row"><span class="spin"></span>' + label + "</div>";
+}
+function showOutputError(msg) {
+  output.innerHTML = '<div class="err">' + escapeHtml(msg) + "</div>";
+}
+
+/* ============ Navigation ============ */
+prevBtn.addEventListener("click", () => { if (state.index > 0) { state.index--; renderSlide(); } });
+nextBtn.addEventListener("click", () => { if (state.index < state.slides.length - 1) { state.index++; renderSlide(); } });
+document.addEventListener("keydown", (e) => {
+  if (work.classList.contains("hidden")) return;
+  if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+  if (e.key === "ArrowLeft" && !prevBtn.disabled) { state.index--; renderSlide(); }
+  if (e.key === "ArrowRight" && !nextBtn.disabled) { state.index++; renderSlide(); }
+});
+
+/* ============ Language ============ */
+function setLang(l) {
+  state.lang = l;
+  langEn.classList.toggle("active", l === "en");
+  langUr.classList.toggle("active", l === "ur");
+  renderOutputForCurrent();
+}
+langEn.addEventListener("click", () => setLang("en"));
+langUr.addEventListener("click", () => setLang("ur"));
+
+/* ============ Claude API ============ */
+function langInstruction() {
+  return state.lang === "ur"
+    ? "Respond entirely in ROMAN URDU — Urdu written using English/Latin letters (for example: 'Yeh slide graph traversal ke baare mein hai'). Keep technical/CS terms in English where that reads naturally. Do NOT use Urdu (Arabic) script at all."
+    : "Respond in clear, simple English.";
+}
+
+async function callClaude(systemPrompt, userText, imageDataUrl) {
+  const content = [];
+  if (imageDataUrl) {
+    const m = imageDataUrl.match(/^data:(.*?);base64,(.*)$/);
+    if (m) content.push({ type: "image", source: { type: "base64", media_type: m[1], data: m[2] } });
+  }
+  content.push({ type: "text", text: userText });
+
+  const res = await fetch(API_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: MODEL, max_tokens: 1000,
+      system: systemPrompt,
+      messages: [{ role: "user", content }],
+    }),
+  });
+  if (!res.ok) throw new Error("The tutor is unavailable right now (error " + res.status + "). Please try again.");
+  const data = await res.json();
+  const text = (data.content || [])
+    .filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
+  if (!text) throw new Error("Got an empty response. Please try again.");
+  return text;
+}
+
+async function runExplain() {
+  const s = state.slides[state.index];
+  const key = "explain:" + state.index + ":" + state.lang + ":" + state.depth;
+  if (state.cache[key]) { showAnswer("Explanation", state.cache[key], state.raw[key]); return; }
+  setBusy(true); showOutputLoading("Explaining this slide…");
+  const system =
+    "You are a patient computer-science tutor helping a university student understand a lecture slide. " +
+    "Stay strictly on the slide's actual content — do not invent material that isn't there. " +
+    depthInstruction() + " " + langInstruction();
+  const user = "This is slide " + (state.index + 1) + " of " + state.slides.length + ".\n\n" +
+    "Slide content:\n" + (s.text || "(no extractable text — read the image)");
+  try {
+    const raw = await callClaude(system, user, s.kind === "image" ? s.image : null);
+    const html = mdLite(raw);
+    state.cache[key] = html; state.raw[key] = raw;
+    showAnswer("Explanation", html, raw);
+  } catch (err) { showOutputError(err.message); }
+  finally { setBusy(false); }
+}
+
+async function runSummary() {
+  const s = state.slides[state.index];
+  const key = "summary:" + state.index + ":" + state.lang;
+  if (state.cache[key]) { showAnswer("Summary", state.cache[key], state.raw[key]); return; }
+  setBusy(true); showOutputLoading("Summarising…");
+  const system =
+    "You are a CS tutor. Summarise the given lecture slide as 3–5 short bullet points that capture only the key takeaways. " +
+    "Be crisp. Do not add anything not on the slide. " + langInstruction();
+  const user = "Slide " + (state.index + 1) + " of " + state.slides.length + ".\n\nSlide content:\n" +
+    (s.text || "(no extractable text — read the image)");
+  try {
+    const raw = await callClaude(system, user, s.kind === "image" ? s.image : null);
+    const html = mdLite(raw);
+    state.cache[key] = html; state.raw[key] = raw;
+    showAnswer("Summary", html, raw);
+  } catch (err) { showOutputError(err.message); }
+  finally { setBusy(false); }
+}
+
+explainBtn.addEventListener("click", runExplain);
+summBtn.addEventListener("click", runSummary);
+
+/* ============ YouTube (smart search link, client-side) ============ */
+ytBtn.addEventListener("click", () => {
+  const s = state.slides[state.index];
+  const query = buildYouTubeQuery(s);
+  const url = "https://www.youtube.com/results?search_query=" + encodeURIComponent(query);
+  window.open(url, "_blank", "noopener");
+});
+
+function buildYouTubeQuery(s) {
+  const STOP = new Set(("the a an of to in on for and or is are with this that these those into from " +
+    "slide chapter lecture week unit introduction intro overview using use it its as by be at we our").split(" "));
+  let base = (s.title && s.title.trim()) || "";
+  if (!base || base.toLowerCase().startsWith("slide ")) {
+    // fall back to salient keywords from the text
+    const words = (s.text || "").toLowerCase().replace(/[^a-z0-9\s\-\+]/g, " ").split(/\s+/)
+      .filter((w) => w.length > 2 && !STOP.has(w));
+    const freq = {};
+    words.forEach((w) => { freq[w] = (freq[w] || 0) + 1; });
+    base = Object.keys(freq).sort((a, b) => freq[b] - freq[a]).slice(0, 5).join(" ");
+  }
+  base = base.replace(/\s+/g, " ").trim().slice(0, 90);
+  return (base || "computer science lecture") + " explained tutorial";
+}
+
+/* ============ Busy state ============ */
+function setBusy(b) {
+  [explainBtn, summBtn].forEach((btn) => btn.disabled = b);
+}
+
+/* ============ Helpers ============ */
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+// Minimal, safe markdown: escape first, then apply formatting.
+function mdLite(src) {
+  const lines = src.replace(/\r/g, "").split("\n");
+  let html = "", listOpen = false;
+  const inline = (t) => escapeHtml(t)
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\*(?!\s)(.+?)\*(?!\*)/g, "$1<em>$2</em>")
+    .replace(/`([^`]+?)`/g, "<code>$1</code>");
+  const closeList = () => { if (listOpen) { html += "</ul>"; listOpen = false; } };
+
+  for (let raw of lines) {
+    const line = raw.trim();
+    if (!line) { closeList(); continue; }
+    let m;
+    if ((m = line.match(/^#{1,6}\s+(.*)$/))) { closeList(); html += "<h3>" + inline(m[1]) + "</h3>"; continue; }
+    if ((m = line.match(/^([-*•])\s+(.*)$/))) {
+      if (!listOpen) { html += "<ul>"; listOpen = true; }
+      html += "<li>" + inline(m[2]) + "</li>"; continue;
+    }
+    if ((m = line.match(/^\d+[.)]\s+(.*)$/))) {
+      if (!listOpen) { html += "<ul>"; listOpen = true; }
+      html += "<li>" + inline(m[1]) + "</li>"; continue;
+    }
+    closeList();
+    html += "<p>" + inline(line) + "</p>";
+  }
+  closeList();
+  return html;
+}
+
+/* ============================================================
+   ADDED FEATURES: tabs, depth, read-aloud, chat, quiz, export
+   ============================================================ */
+
+/* refs */
+const tabLearn=$("tabLearn"), tabChat=$("tabChat"), tabQuiz=$("tabQuiz");
+const paneLearn=$("paneLearn"), paneChat=$("paneChat"), paneQuiz=$("paneQuiz");
+const dBrief=$("dBrief"), dDeep=$("dDeep"), dEli5=$("dEli5");
+const listenBtn=$("listenBtn"), cheatBtn=$("cheatBtn");
+const chatMsgs=$("chatMsgs"), chatInput=$("chatInput"), chatSend=$("chatSend");
+const quizBtn=$("quizBtn"), flashBtn=$("flashBtn"), quizBody=$("quizBody");
+
+const QUIZ_PLACEHOLDER =
+  '<div class="placeholder" style="padding:30px 12px">Generate a 5-question quiz or a flashcard set from the current slide. Progress is kept for this session only.</div>';
+
+/* ---- Tabs ---- */
+function setTab(t){
+  [["learn",paneLearn,tabLearn],["chat",paneChat,tabChat],["quiz",paneQuiz,tabQuiz]]
+    .forEach(([name,pane,btn])=>{
+      const on = name===t;
+      pane.classList.toggle("hidden",!on);
+      btn.classList.toggle("active",on);
+    });
+  if(t!=="learn") stopSpeak();
+}
+tabLearn.addEventListener("click",()=>setTab("learn"));
+tabChat.addEventListener("click",()=>setTab("chat"));
+tabQuiz.addEventListener("click",()=>setTab("quiz"));
+
+/* ---- Depth ---- */
+function depthInstruction(){
+  if(state.depth==="deep")
+    return "Give a thorough, line-by-line deep dive: unpack each point, add a concrete real-world analogy, and explain the reasoning behind it. Define all jargon. Use short paragraphs and bullet points.";
+  if(state.depth==="eli5")
+    return "Explain it like I'm five: use the simplest possible language and everyday analogies, and avoid jargon (or immediately explain any you must use). Keep it warm and intuitive.";
+  return "Give a high-level explanation: the main takeaway in 2–4 short sentences, plus at most a couple of key bullet points. Keep it brief.";
+}
+function setDepth(d){
+  state.depth=d;
+  dBrief.classList.toggle("active",d==="brief");
+  dDeep.classList.toggle("active",d==="deep");
+  dEli5.classList.toggle("active",d==="eli5");
+  renderOutputForCurrent();
+}
+dBrief.addEventListener("click",()=>setDepth("brief"));
+dDeep.addEventListener("click",()=>setDepth("deep"));
+dEli5.addEventListener("click",()=>setDepth("eli5"));
+
+/* ---- Read aloud (browser TTS) ---- */
+let speaking=false;
+function stopSpeak(){
+  if(window.speechSynthesis) window.speechSynthesis.cancel();
+  speaking=false;
+  if(listenBtn){
+    listenBtn.classList.remove("listening");
+    const lbl=listenBtn.querySelector("span:last-child"); if(lbl) lbl.textContent="Listen";
+  }
+}
+function pickVoice(){
+  const vs=(window.speechSynthesis&&window.speechSynthesis.getVoices())||[];
+  if(!vs.length) return null;
+  if(state.lang==="ur")
+    return vs.find(v=>/ur|urdu|hi-|hindi/i.test(v.lang+" "+v.name)) || vs.find(v=>/en/i.test(v.lang)) || vs[0];
+  return vs.find(v=>/en-US|en-GB/i.test(v.lang)) || vs.find(v=>/en/i.test(v.lang)) || vs[0];
+}
+if(listenBtn){
+  listenBtn.addEventListener("click",()=>{
+    if(!("speechSynthesis" in window)){ showOutputError("Read-aloud isn't supported in this browser."); return; }
+    if(speaking){ stopSpeak(); return; }
+    if(output.querySelector(".placeholder")) return;
+    const text=output.innerText.trim();
+    if(!text) return;
+    const u=new SpeechSynthesisUtterance(text);
+    const v=pickVoice(); if(v) u.voice=v;
+    u.rate=1; u.onend=stopSpeak; u.onerror=stopSpeak;
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+    speaking=true;
+    listenBtn.classList.add("listening");
+    const lbl=listenBtn.querySelector("span:last-child"); if(lbl) lbl.textContent="Stop";
+  });
+}
+if(window.speechSynthesis){ window.speechSynthesis.onvoiceschanged=()=>{}; window.speechSynthesis.getVoices(); }
+
+/* ---- Slide change hook ---- */
+function onSlideChanged(){
+  stopSpeak();
+  if(quizBody) quizBody.innerHTML=QUIZ_PLACEHOLDER;
+}
+
+/* ---- Chat (deck-grounded) ---- */
+function renderChat(){
+  if(!state.chat.length){
+    chatMsgs.innerHTML='<div class="chat-empty">Ask anything about your deck — answers stay grounded in the slides you uploaded.<br><br>e.g. “Why does step 3 come before step 2 here?” or “How does slide 4 relate to slide 22?”</div>';
+    return;
+  }
+  chatMsgs.innerHTML=state.chat.map(m=>
+    m.role==="user"
+      ? '<div class="msg user">'+escapeHtml(m.content)+'</div>'
+      : '<div class="msg bot"><div class="out-body">'+mdLite(m.content)+'</div></div>'
+  ).join("");
+  (function(){var p=chatMsgs.closest(".panel");if(p)p.scrollTop=p.scrollHeight;else chatMsgs.scrollTop=chatMsgs.scrollHeight;})();
+}
+async function chatCall(latest){
+  const titles=state.slides.map((s,i)=>(i+1)+". "+(s.title||("Slide "+(i+1)))).join("\n");
+  const cur=state.slides[state.index];
+  let extra="";
+  const ref=latest.match(/slide\s+(\d+)/i);
+  if(ref){ const n=+ref[1]-1; if(state.slides[n] && n!==state.index) extra="\n\nReferenced slide "+(n+1)+" content:\n"+(state.slides[n].text||""); }
+  const system=
+    "You are a tutor grounded ONLY in the student's uploaded slide deck. Answer using the deck's content. "+
+    "If the answer isn't in the deck, say so plainly instead of inventing facts. Be concise and clear. "+langInstruction()+
+    "\n\nDeck outline (number : title):\n"+titles+
+    "\n\nThe student is on slide "+(state.index+1)+". Current slide content:\n"+(cur.text||"(image-only slide)")+extra;
+  const messages=state.chat.map(m=>({role:m.role==="user"?"user":"assistant", content:m.content}));
+  const res=await fetch(API_URL,{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({model:MODEL,max_tokens:1000,system,messages})});
+  if(!res.ok) throw new Error("Chat is unavailable right now (error "+res.status+").");
+  const data=await res.json();
+  const text=(data.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("\n").trim();
+  if(!text) throw new Error("Empty response — try rephrasing.");
+  return text;
+}
+async function sendChat(){
+  if(chatSend.disabled) return;
+  const q=chatInput.value.trim(); if(!q) return;
+  if(!state.slides.length) return;
+  chatInput.value=""; autoGrow();
+  state.chat.push({role:"user",content:q});
+  renderChat();
+  chatMsgs.insertAdjacentHTML("beforeend",'<div class="msg bot"><span class="spin"></span></div>');
+  (function(){var p=chatMsgs.closest(".panel");if(p)p.scrollTop=p.scrollHeight;else chatMsgs.scrollTop=chatMsgs.scrollHeight;})();
+  chatSend.disabled=true;
+  try{
+    const reply=await chatCall(q);
+    state.chat.push({role:"assistant",content:reply});
+  }catch(err){
+    state.chat.push({role:"assistant",content:"⚠️ "+(err.message||"Something went wrong.")});
+  }finally{
+    chatSend.disabled=false;
+    renderChat();
+  }
+}
+function autoGrow(){ chatInput.style.height="auto"; chatInput.style.height=Math.min(120,chatInput.scrollHeight)+"px"; }
+chatInput.addEventListener("input",autoGrow);
+chatInput.addEventListener("keydown",e=>{ if(e.key==="Enter" && !e.shiftKey){ e.preventDefault(); sendChat(); }});
+chatSend.addEventListener("click",sendChat);
+
+/* ---- JSON parse helper (for quiz/flashcards) ---- */
+function parseJSON(raw){
+  let t=raw.trim().replace(/^```(?:json)?/i,"").replace(/```$/,"").trim();
+  const a=t.indexOf("["), b=t.lastIndexOf("]");
+  const c=t.indexOf("{"), d=t.lastIndexOf("}");
+  let cand=t;
+  if(a!==-1 && b!==-1 && (c===-1 || a<c)) cand=t.slice(a,b+1);
+  else if(c!==-1 && d!==-1) cand=t.slice(c,d+1);
+  return JSON.parse(cand);
+}
+
+/* ---- Quiz ---- */
+async function genQuiz(){
+  const s=state.slides[state.index];
+  quizBtn.disabled=true; flashBtn.disabled=true;
+  quizBody.innerHTML='<div class="loading-row"><span class="spin"></span>Writing your quiz…</div>';
+  const system=
+    "You are a CS tutor. Create exactly 5 multiple-choice questions testing understanding of the given slide. "+
+    "Each has 4 options with exactly one correct. Base them ONLY on the slide content. "+langInstruction()+
+    ' Respond with ONLY valid JSON, no markdown fences and no preamble: '+
+    '[{"q":"question","options":["a","b","c","d"],"answer":0,"explain":"why the answer is correct"}]';
+  const user="Slide "+(state.index+1)+" content:\n"+(s.text||"(image-only slide)");
+  try{
+    const raw=await callClaude(system,user, s.kind==="image"?s.image:null);
+    renderQuiz(parseJSON(raw));
+  }catch(err){
+    quizBody.innerHTML='<div class="err">'+escapeHtml(err.message||"Couldn't build a quiz for this slide.")+'</div>';
+  }finally{ quizBtn.disabled=false; flashBtn.disabled=false; }
+}
+function renderQuiz(quiz){
+  if(!Array.isArray(quiz)||!quiz.length){ quizBody.innerHTML='<div class="err">No questions returned — try another slide.</div>'; return; }
+  const prog={answered:0,correct:0,total:quiz.length};
+  quizBody.innerHTML="";
+  const scoreEl=document.createElement("div");
+  scoreEl.className="qz-score"; scoreEl.style.display="none";
+  quizBody.appendChild(scoreEl);
+  quiz.forEach((item,qi)=>{
+    const card=document.createElement("div"); card.className="q-card";
+    const q=document.createElement("div"); q.className="qq"; q.textContent=(qi+1)+". "+(item.q||""); card.appendChild(q);
+    const exp=document.createElement("div"); exp.className="q-exp"; exp.style.display="none";
+    exp.innerHTML="<strong>Why:</strong> "+escapeHtml(item.explain||"");
+    (item.options||[]).forEach((opt,oi)=>{
+      const b=document.createElement("button"); b.className="q-opt"; b.textContent=opt;
+      b.addEventListener("click",()=>{
+        Array.from(card.querySelectorAll(".q-opt")).forEach(x=>x.disabled=true);
+        if(oi===item.answer){ b.classList.add("correct"); prog.correct++; }
+        else{ b.classList.add("wrong"); const cb=card.querySelectorAll(".q-opt")[item.answer]; if(cb) cb.classList.add("correct"); }
+        exp.style.display="block";
+        prog.answered++;
+        if(prog.answered===prog.total){
+          scoreEl.style.display="block";
+          scoreEl.textContent="Score: "+prog.correct+" / "+prog.total;
+        }
+      });
+      card.appendChild(b);
+    });
+    card.appendChild(exp);
+    quizBody.appendChild(card);
+  });
+}
+
+/* ---- Flashcards ---- */
+async function genFlash(){
+  const s=state.slides[state.index];
+  quizBtn.disabled=true; flashBtn.disabled=true;
+  quizBody.innerHTML='<div class="loading-row"><span class="spin"></span>Making flashcards…</div>';
+  const system=
+    "You are a CS tutor. Create 4–6 flashcards (front = a question or term, back = a concise answer) from the slide. "+
+    "Base them ONLY on the slide content. "+langInstruction()+
+    ' Respond with ONLY valid JSON, no markdown fences and no preamble: [{"front":"...","back":"..."}]';
+  const user="Slide "+(state.index+1)+" content:\n"+(s.text||"(image-only slide)");
+  try{
+    const raw=await callClaude(system,user, s.kind==="image"?s.image:null);
+    renderFlash(parseJSON(raw));
+  }catch(err){
+    quizBody.innerHTML='<div class="err">'+escapeHtml(err.message||"Couldn't build flashcards for this slide.")+'</div>';
+  }finally{ quizBtn.disabled=false; flashBtn.disabled=false; }
+}
+function renderFlash(cards){
+  if(!Array.isArray(cards)||!cards.length){ quizBody.innerHTML='<div class="err">No cards returned — try another slide.</div>'; return; }
+  let i=0;
+  quizBody.innerHTML=
+    '<div class="flash"><div class="flash-card" id="fcard">'+
+    '<div class="flash-face flash-front" id="ffront"></div>'+
+    '<div class="flash-face flash-back" id="fback"></div></div></div>'+
+    '<div class="flash-nav"><button class="fbtn" id="fprev">Prev</button>'+
+    '<span class="flash-count" id="fcount"></span>'+
+    '<button class="fbtn" id="fnext">Next</button></div>'+
+    '<div class="flash-hint">Tap the card to flip</div>';
+  const card=quizBody.querySelector("#fcard");
+  const front=quizBody.querySelector("#ffront"), back=quizBody.querySelector("#fback");
+  const count=quizBody.querySelector("#fcount");
+  const prev=quizBody.querySelector("#fprev"), next=quizBody.querySelector("#fnext");
+  function show(){
+    card.classList.remove("flip");
+    front.textContent=cards[i].front||""; back.textContent=cards[i].back||"";
+    count.textContent=(i+1)+" / "+cards.length;
+    prev.disabled=i===0; next.disabled=i===cards.length-1;
+  }
+  card.addEventListener("click",()=>card.classList.toggle("flip"));
+  prev.addEventListener("click",()=>{ if(i>0){ i--; show(); } });
+  next.addEventListener("click",()=>{ if(i<cards.length-1){ i++; show(); } });
+  show();
+}
+quizBtn.addEventListener("click",genQuiz);
+flashBtn.addEventListener("click",genFlash);
+
+/* ---- Cheatsheet export (batched) ---- */
+async function exportCheatsheet(){
+  if(!state.slides.length) return;
+  const orig=cheatBtn.innerHTML;
+  cheatBtn.disabled=true;
+  const batch=6, total=state.slides.length;
+  let md="# Slide notes\n\n_Generated by Slide Explanation Tool_\n\n";
+  try{
+    for(let start=0; start<total; start+=batch){
+      const group=state.slides.slice(start,start+batch);
+      cheatBtn.innerHTML='<span class="spin"></span><span>Generating… '+Math.min(start+batch,total)+"/"+total+"</span>";
+      const body=group.map((s,k)=>
+        "--- Slide "+(start+k+1)+(s.title?(" : "+s.title):"")+" ---\n"+(s.text||"(image-only slide)")
+      ).join("\n\n");
+      const system=
+        "You are a CS tutor building concise revision notes. For each slide provided, output a Markdown section: "+
+        "a '## Slide N — title' heading followed by 2–5 tight bullet points of the key facts. "+
+        "Be faithful to the content; don't invent. "+langInstruction()+" Output Markdown only, no preamble.";
+      const raw=await callClaude(system,body,null);
+      md += raw.trim()+"\n\n";
+    }
+    downloadText(md,"slide-cheatsheet.md");
+    cheatBtn.innerHTML=orig;
+  }catch(err){
+    cheatBtn.innerHTML='<span>⚠</span><span>Failed — tap to retry</span>';
+    setTimeout(()=>{ cheatBtn.innerHTML=orig; },3000);
+  }finally{
+    cheatBtn.disabled=false;
+  }
+}
+function downloadText(text,filename){
+  const blob=new Blob([text],{type:"text/markdown"});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");
+  a.href=url; a.download=filename;
+  document.body.appendChild(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(url); a.remove(); },100);
+}
+cheatBtn.addEventListener("click",exportCheatsheet);
+
+/* ============ Theme & accent ============ */
+const root=document.documentElement;
+const themeToggle=$("themeToggle"), customColor=$("customColor");
+function hexToRgb(h){h=h.replace("#","");if(h.length===3)h=h.split("").map(x=>x+x).join("");const n=parseInt(h,16);return[(n>>16)&255,(n>>8)&255,n&255];}
+function relLum(h){const c=hexToRgb(h).map(v=>{v/=255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4);});return 0.2126*c[0]+0.7152*c[1]+0.0722*c[2];}
+function darken(h,amt){const c=hexToRgb(h).map(v=>Math.max(0,Math.round(v*(1-amt))));return"#"+c.map(v=>v.toString(16).padStart(2,"0")).join("");}
+function applyAccent(hex){
+  if(!/^#[0-9a-fA-F]{6}$/.test(hex)) return;
+  state.accent=hex;
+  root.style.setProperty("--brand",hex);
+  root.style.setProperty("--brand-ink",darken(hex,0.16));
+  root.style.setProperty("--brand-contrast", relLum(hex)>0.55?"#14181F":"#FFFFFF");
+  const rgb=hexToRgb(hex).join(",");
+  root.style.setProperty("--brand-soft","rgba("+rgb+","+(state.theme==="dark"?0.22:0.10)+")");
+  document.querySelectorAll(".sw[data-c]").forEach(sw=>
+    sw.classList.toggle("active", sw.getAttribute("data-c").toLowerCase()===hex.toLowerCase()));
+  if(customColor) customColor.value=hex;
+}
+function applyTheme(t){
+  state.theme=t;
+  if(t==="dark") root.setAttribute("data-theme","dark"); else root.removeAttribute("data-theme");
+  if(themeToggle){ themeToggle.textContent = t==="dark"?"☀":"☾"; themeToggle.setAttribute("aria-pressed", t==="dark"?"true":"false"); }
+  applyAccent(state.accent);
+}
+if(themeToggle) themeToggle.addEventListener("click",()=>applyTheme(state.theme==="dark"?"light":"dark"));
+document.querySelectorAll(".sw[data-c]").forEach(sw=>
+  sw.addEventListener("click",()=>applyAccent(sw.getAttribute("data-c"))));
+if(customColor) customColor.addEventListener("input",e=>applyAccent(e.target.value));
+applyTheme("light");
+</script>
+</body>
+</html>
